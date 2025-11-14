@@ -1,0 +1,31 @@
+@font-face {
+  font-family: 'Zain';
+  src: url('./assets/font/Zain-Regular.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.App {
+  font-family: 'Zain', Arial, sans-serif;
+}
+
+/* Loading animation */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Smooth transitions */
+.App > * {
+  transition: opacity 0.3s ease-in-out;
+}
