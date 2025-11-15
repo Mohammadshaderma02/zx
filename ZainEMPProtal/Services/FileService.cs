@@ -1,4 +1,6 @@
-﻿namespace ZainEMPProtal.Services
+﻿using ZainEMPProtal.Models.KickOffMeeting;
+
+namespace ZainEMPProtal.Services
 {
     public interface IFileService
     {
@@ -11,11 +13,17 @@
         string GetContentType(string fileName);
         long GetFileSize(string filePath);
         string CreateMeetingItemFolder(string teamFolderPath, int? meetingItemId, string meetingTitle);
+        VideoMetadata? GetVideoMetadata(string filePath);
+        Task<byte[]?> GetVideoThumbnailAsync(string filePath);
+        bool ValidateFileType(string fileName, string[] allowedTypes);
+        string GetHumanReadableFileSize(long bytes);
     }
+
     public class FileService : IFileService
     {
         private readonly ILogger<FileService> _logger;
         private readonly string _baseNetworkPath = @"\\192.168.217.22\users\IT\Common\QA Testing Items Meeting";
+        private const long MaxFileSize = 524288000; // 500MB
 
         public FileService(ILogger<FileService> logger)
         {
@@ -23,7 +31,7 @@
         }
 
         /// <summary>
-        /// Creates a folder structure for a meeting item
+        /// Creates a folder structure for a meeting item with subfolders
         /// Example: \\192.168.217.22\users\IT\Common\QA Testing Items Meeting\Engineering\Meeting_123_KickoffDemo
         /// </summary>
         public string CreateMeetingItemFolder(string teamFolderPath, int? meetingItemId, string meetingTitle)
@@ -44,6 +52,18 @@
                     _logger.LogInformation($"Created meeting folder: {meetingFolderPath}");
                 }
 
+                // Create subfolders for organization
+                var subFolders = new[] { "Videos", "Documents", "Images", "Others" };
+                foreach (var subFolder in subFolders)
+                {
+                    var subFolderPath = Path.Combine(meetingFolderPath, subFolder);
+                    if (!Directory.Exists(subFolderPath))
+                    {
+                        Directory.CreateDirectory(subFolderPath);
+                        _logger.LogInformation($"Created subfolder: {subFolderPath}");
+                    }
+                }
+
                 return meetingFolderPath;
             }
             catch (Exception ex)
@@ -62,6 +82,10 @@
             {
                 if (file == null || file.Length == 0)
                     throw new ArgumentException("File is empty");
+
+                // Validate file size
+                if (file.Length > MaxFileSize)
+                    throw new ArgumentException($"File size exceeds maximum allowed size of {GetHumanReadableFileSize(MaxFileSize)}");
 
                 // Check if network path is accessible
                 if (!Directory.Exists(folderPath))
@@ -263,6 +287,74 @@
                 return new FileInfo(filePath).Length;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// Get video metadata information
+        /// </summary>
+        public VideoMetadata? GetVideoMetadata(string filePath)
+        {
+            try
+            {
+                if (!System.IO.File.Exists(filePath))
+                    return null;
+
+                var fileInfo = new FileInfo(filePath);
+
+                return new VideoMetadata
+                {
+                    FileName = fileInfo.Name,
+                    FileSize = fileInfo.Length,
+                    FileSizeFormatted = GetHumanReadableFileSize(fileInfo.Length),
+                    Duration = null, // Would need FFmpeg or similar to get actual duration
+                    Resolution = null,
+                    Format = Path.GetExtension(filePath).TrimStart('.').ToUpperInvariant(),
+                    CreatedDate = fileInfo.CreationTime,
+                    ModifiedDate = fileInfo.LastWriteTime
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Error getting video metadata for: {filePath}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Get video thumbnail (placeholder for future implementation)
+        /// </summary>
+        public async Task<byte[]?> GetVideoThumbnailAsync(string filePath)
+        {
+            // Placeholder for future video thumbnail generation
+            // Can be implemented using FFmpeg or similar libraries
+            return await Task.FromResult<byte[]?>(null);
+        }
+
+        /// <summary>
+        /// Validate file type against allowed types
+        /// </summary>
+        public bool ValidateFileType(string fileName, string[] allowedTypes)
+        {
+            var extension = Path.GetExtension(fileName)?.ToLowerInvariant();
+            return allowedTypes.Contains(extension);
+        }
+
+        /// <summary>
+        /// Convert bytes to human-readable file size
+        /// </summary>
+        public string GetHumanReadableFileSize(long bytes)
+        {
+            string[] sizes = { "B", "KB", "MB", "GB", "TB" };
+            double len = bytes;
+            int order = 0;
+
+            while (len >= 1024 && order < sizes.Length - 1)
+            {
+                order++;
+                len = len / 1024;
+            }
+
+            return $"{len:0.##} {sizes[order]}";
         }
 
         private string SanitizeFileName(string fileName)

@@ -24,6 +24,23 @@
         public IFormFile File { get; set; } = null!;
         public string UploadedBy { get; set; } = string.Empty;
     }
+    public class VideoMetadata
+    {
+        public string FileName { get; set; } = string.Empty;
+        public long FileSize { get; set; }
+        public string FileSizeFormatted { get; set; } = string.Empty;
+        public TimeSpan? Duration { get; set; }
+        public string? Resolution { get; set; }
+        public string Format { get; set; } = string.Empty;
+        public DateTime CreatedDate { get; set; }
+        public DateTime ModifiedDate { get; set; }
+    }
+    public class MeetingFileUploadRequest
+    {
+        public IFormFile File { get; set; } = null!;
+        public string UploadedBy { get; set; } = string.Empty;
+    }
+
     public class MeetingFile
     {
         public int Id { get; set; }

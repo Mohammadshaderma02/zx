@@ -83,23 +83,23 @@ namespace ZainEMPProtal.KickOffMeetingController
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<MeetingFile>> Upload(
             int? meetingItemId,
-            IFormFile file,
-            string? uploadedBy)
+              [FromForm] MeetingFileUploadRequest model)
+
         {
             try
             {
-                if (file == null || file.Length == 0)
+                if (model.File == null || model.File.Length == 0)
                 {
                     return BadRequest("No file uploaded");
                 }
 
-                if (string.IsNullOrWhiteSpace(uploadedBy))
+                if (string.IsNullOrWhiteSpace(model.UploadedBy))
                 {
                     return BadRequest("UploadedBy is required");
                 }
-
-                // Verify meeting item exists
-                var meetingItem = await _itemRepository.GetByIdAsync(meetingItemId);
+                model.UploadedBy = model.UploadedBy.ToLower();
+               // Verify meeting item exists
+               var meetingItem = await _itemRepository.GetByIdAsync(meetingItemId);
                 if (meetingItem == null)
                 {
                     return NotFound($"Meeting item with ID {meetingItemId} not found");
@@ -121,23 +121,23 @@ namespace ZainEMPProtal.KickOffMeetingController
                 _logger.LogInformation($"Saving file to meeting folder: {meetingFolderPath}");
 
                 // Save file to network path (will be organized in subfolders)
-                var filePath = await _fileService.SaveFileAsync(file, meetingFolderPath, uploadedBy, meetingItemId);
+                var filePath = await _fileService.SaveFileAsync(model.File, meetingFolderPath, model.UploadedBy, meetingItemId);
                 var fileSize = _fileService.GetFileSize(filePath);
-                var contentType = _fileService.GetContentType(file.FileName);
-                var fileType = _fileService.IsVideoFile(file.FileName) ? "Video" :
-                              _fileService.IsPdfFile(file.FileName) ? "Document" :
-                              _fileService.IsImageFile(file.FileName) ? "Image" : "Other";
+                var contentType = _fileService.GetContentType(model.File.FileName);
+                var fileType = _fileService.IsVideoFile(model.File.FileName) ? "Video" :
+                              _fileService.IsPdfFile(model.File.FileName) ? "Document" :
+                              _fileService.IsImageFile(model.File.FileName) ? "Image" : "Other";
 
                 // Save file metadata to database
                 var meetingFile = new MeetingFile
                 {
                     MeetingItemId = meetingItemId,
-                    FileName = file.FileName,
+                    FileName = model.File.FileName,
                     FilePath = filePath,
                     FileType = fileType,
                     FileSize = fileSize,
                     MimeType = contentType,
-                    UploadedBy = uploadedBy
+                    UploadedBy = model.UploadedBy
                 };
 
                 var id = await _fileRepository.CreateAsync(meetingFile);
