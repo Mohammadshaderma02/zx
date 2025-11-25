@@ -76,45 +76,56 @@ namespace ZainEMPProtal.Services
         /// <summary>
         /// Saves a file to the network path with proper folder structure
         /// </summary>
-        public async Task<string> SaveFileAsync(IFormFile file, string folderPath, string uploadedBy, int? meetingItemId)
+        /// 
+        public async Task<string> SaveFileAsync(
+            IFormFile file,
+            string folderPath,
+            string uploadedBy,
+            int? meetingItemId)
         {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("File is empty", nameof(file));
+
+            // Cache all file properties immediately
+            var originalFileName = file.FileName;
+            var fileLength = file.Length;
+
+            if (string.IsNullOrWhiteSpace(originalFileName))
+                throw new ArgumentException("Filename is required", nameof(file));
+
+            if (string.IsNullOrWhiteSpace(folderPath))
+                throw new ArgumentException("Folder path is required", nameof(folderPath));
+
+            if (string.IsNullOrWhiteSpace(uploadedBy))
+                throw new ArgumentException("UploadedBy is required", nameof(uploadedBy));
+
             try
             {
-                if (file == null || file.Length == 0)
-                    throw new ArgumentException("File is empty");
-
-                // Validate file size
-                if (file.Length > MaxFileSize)
-                    throw new ArgumentException($"File size exceeds maximum allowed size of {GetHumanReadableFileSize(MaxFileSize)}");
-
-                // Check if network path is accessible
-                if (!Directory.Exists(folderPath))
+                // Use cached fileLength instead of file.Length
+                if (fileLength > MaxFileSize)
                 {
-                    _logger.LogWarning($"Folder does not exist, attempting to create: {folderPath}");
-
-                    try
-                    {
-                        Directory.CreateDirectory(folderPath);
-                        _logger.LogInformation($"Folder created successfully: {folderPath}");
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, $"Failed to create folder: {folderPath}");
-                        throw new IOException($"Cannot access or create network folder: {folderPath}", ex);
-                    }
+                    var maxSize = GetHumanReadableFileSize(MaxFileSize);
+                    throw new ArgumentException($"File size exceeds maximum allowed size of {maxSize}", nameof(file));
                 }
 
-                // Determine subfolder based on file type
+                // Ensure root folder exists
+                if (!Directory.Exists(folderPath))
+                {
+                    Directory.CreateDirectory(folderPath);
+                    _logger.LogInformation("Folder created successfully: {FolderPath}", folderPath);
+                }
+
+                // Use cached originalFileName
                 string subFolder;
-                if (IsVideoFile(file.FileName))
+                if (IsVideoFile(originalFileName))
                 {
                     subFolder = Path.Combine(folderPath, "Videos");
                 }
-                else if (IsPdfFile(file.FileName))
+                else if (IsPdfFile(originalFileName))
                 {
                     subFolder = Path.Combine(folderPath, "Documents");
                 }
-                else if (IsImageFile(file.FileName))
+                else if (IsImageFile(originalFileName))
                 {
                     subFolder = Path.Combine(folderPath, "Images");
                 }
@@ -123,55 +134,32 @@ namespace ZainEMPProtal.Services
                     subFolder = Path.Combine(folderPath, "Others");
                 }
 
-                // Create subfolder if it doesn't exist
                 if (!Directory.Exists(subFolder))
                 {
                     Directory.CreateDirectory(subFolder);
-                    _logger.LogInformation($"Created subfolder: {subFolder}");
                 }
 
-                // Generate unique filename
-                var fileExtension = Path.GetExtension(file.FileName);
-                var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(file.FileName);
+                // Use cached originalFileName
+                var fileExtension = Path.GetExtension(originalFileName);
+                var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(originalFileName);
                 var sanitizedFileName = SanitizeFileName(fileNameWithoutExtension);
                 var uniqueFileName = $"{sanitizedFileName}_{DateTime.Now:yyyyMMddHHmmss}{fileExtension}";
                 var filePath = Path.Combine(subFolder, uniqueFileName);
 
-                _logger.LogInformation($"Attempting to save file to: {filePath} (Size: {file.Length} bytes)");
-
-                // Save file with retry logic
-                int retryCount = 3;
-                for (int i = 0; i < retryCount; i++)
+                // Open and copy the stream immediately
+                using (var stream = new FileStream(
+                    filePath,
+                    FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 4096,
+                    useAsync: true))
                 {
-                    try
-                    {
-                        using (var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
-                        {
-                            await file.CopyToAsync(stream);
-                            await stream.FlushAsync();
-                        }
-
-                        // Verify file was saved
-                        if (System.IO.File.Exists(filePath))
-                        {
-                            var fileInfo = new FileInfo(filePath);
-                            _logger.LogInformation($"File saved successfully: {filePath} (Size: {fileInfo.Length} bytes) by {uploadedBy}");
-                            return filePath;
-                        }
-                    }
-                    catch (IOException ex) when (i < retryCount - 1)
-                    {
-                        _logger.LogWarning($"Retry {i + 1}/{retryCount} - Error saving file: {ex.Message}");
-                        await Task.Delay(1000); // Wait 1 second before retry
-                    }
+                    await file.CopyToAsync(stream);
                 }
 
-                throw new IOException($"File was not saved successfully after {retryCount} attempts: {filePath}");
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                _logger.LogError(ex, $"Access denied to folder: {folderPath}");
-                throw new IOException($"Access denied to network folder. Check permissions for: {folderPath}", ex);
+                _logger.LogInformation("File saved successfully: {FilePath}", filePath);
+                return filePath;
             }
             catch (Exception ex)
             {
@@ -179,6 +167,109 @@ namespace ZainEMPProtal.Services
                 throw;
             }
         }
+        //public async Task<string> SaveFileAsync(IFormFile file, string folderPath, string uploadedBy, int? meetingItemId)
+        //{
+        //    try
+        //    {
+        //        if (file == null || file.Length == 0)
+        //            throw new ArgumentException("File is empty");
+
+        //        // Validate file size
+        //        if (file.Length > MaxFileSize)
+        //            throw new ArgumentException($"File size exceeds maximum allowed size of {GetHumanReadableFileSize(MaxFileSize)}");
+
+        //        // Check if network path is accessible
+        //        if (!Directory.Exists(folderPath))
+        //        {
+        //            _logger.LogWarning($"Folder does not exist, attempting to create: {folderPath}");
+
+        //            try
+        //            {
+        //                Directory.CreateDirectory(folderPath);
+        //                _logger.LogInformation($"Folder created successfully: {folderPath}");
+        //            }
+        //            catch (Exception ex)
+        //            {
+        //                _logger.LogError(ex, $"Failed to create folder: {folderPath}");
+        //                throw new IOException($"Cannot access or create network folder: {folderPath}", ex);
+        //            }
+        //        }
+
+        //        // Determine subfolder based on file type
+        //        string subFolder;
+        //        if (IsVideoFile(file.FileName))
+        //        {
+        //            subFolder = Path.Combine(folderPath, "Videos");
+        //        }
+        //        else if (IsPdfFile(file.FileName))
+        //        {
+        //            subFolder = Path.Combine(folderPath, "Documents");
+        //        }
+        //        else if (IsImageFile(file.FileName))
+        //        {
+        //            subFolder = Path.Combine(folderPath, "Images");
+        //        }
+        //        else
+        //        {
+        //            subFolder = Path.Combine(folderPath, "Others");
+        //        }
+
+        //        // Create subfolder if it doesn't exist
+        //        if (!Directory.Exists(subFolder))
+        //        {
+        //            Directory.CreateDirectory(subFolder);
+        //            _logger.LogInformation($"Created subfolder: {subFolder}");
+        //        }
+
+        //        // Generate unique filename
+        //        var fileExtension = Path.GetExtension(file.FileName);
+        //        var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(file.FileName);
+        //        var sanitizedFileName = SanitizeFileName(fileNameWithoutExtension);
+        //        var uniqueFileName = $"{sanitizedFileName}_{DateTime.Now:yyyyMMddHHmmss}{fileExtension}";
+        //        var filePath = Path.Combine(subFolder, uniqueFileName);
+
+        //        _logger.LogInformation($"Attempting to save file to: {filePath} (Size: {file.Length} bytes)");
+
+        //        // Save file with retry logic
+        //        int retryCount = 3;
+        //        for (int i = 0; i < retryCount; i++)
+        //        {
+        //            try
+        //            {
+        //                using (var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
+        //                {
+        //                    await file.CopyToAsync(stream);
+        //                    await stream.FlushAsync();
+        //                }
+
+        //                // Verify file was saved
+        //                if (System.IO.File.Exists(filePath))
+        //                {
+        //                    var fileInfo = new FileInfo(filePath);
+        //                    _logger.LogInformation($"File saved successfully: {filePath} (Size: {fileInfo.Length} bytes) by {uploadedBy}");
+        //                    return filePath;
+        //                }
+        //            }
+        //            catch (IOException ex) when (i < retryCount - 1)
+        //            {
+        //                _logger.LogWarning($"Retry {i + 1}/{retryCount} - Error saving file: {ex.Message}");
+        //                await Task.Delay(1000); // Wait 1 second before retry
+        //            }
+        //        }
+
+        //        throw new IOException($"File was not saved successfully after {retryCount} attempts: {filePath}");
+        //    }
+        //    catch (UnauthorizedAccessException ex)
+        //    {
+        //        _logger.LogError(ex, $"Access denied to folder: {folderPath}");
+        //        throw new IOException($"Access denied to network folder. Check permissions for: {folderPath}", ex);
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        _logger.LogError(ex, "Error saving file");
+        //        throw;
+        //    }
+        //}
 
         public async Task<bool> DeleteFileAsync(string filePath)
         {

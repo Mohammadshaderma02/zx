@@ -18,7 +18,8 @@ builder.Services.AddScoped<IZainFlowDbConnectionFactory>(provider =>
 builder.Services.AddScoped<IRoadmapTeamRepository, RoadmapTeamRepository>();
 builder.Services.AddScoped<IMeetingItemRepository, MeetingItemRepository>();
 builder.Services.AddScoped<IMeetingFileRepository, MeetingFileRepository>();
-
+builder.Services.AddScoped<IOnCallRepository, OnCallRepository>();
+builder.Services.AddScoped<IOnCallService, OnCallService>();
 // Register Services
 builder.Services.AddScoped<IFileService, FileService>();
 
@@ -196,7 +197,7 @@ var app = builder.Build();
 
         // ✅ NEW: Enable file upload in Swagger UI
         c.DefaultModelsExpandDepth(-1); // Hide models section
-        c.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None); // Collapse all sections by default
+        //c.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None); // Collapse all sections by default
         c.DisplayRequestDuration(); // Show request duration
     });
 //}
